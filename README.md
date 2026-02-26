@@ -138,11 +138,33 @@ hwpx-mcp-server
 
 </details>
 
+### 3. 전송 모드 선택 (Stdio + Streamable HTTP)
+
+기본 `stdio` 사용은 기존과 동일합니다.
+
+```bash
+hwpx-mcp-server
+```
+
+동일한 MCP 도구 세트를 Streamable HTTP로 실행할 수 있습니다.
+
+```bash
+hwpx-mcp-server --transport streamable-http --host 127.0.0.1 --port 8000
+```
+
+환경 변수로도 동일하게 제어할 수 있습니다.
+
+- `HWPX_MCP_TRANSPORT` (`stdio` 또는 `streamable-http`)
+- `HWPX_MCP_HOST` (기본값: `127.0.0.1`)
+- `HWPX_MCP_PORT` (기본값: `8000`)
+
+> 참고: HTTP 인증은 현재 개발 편의 중심으로 단순하게 유지되어 있습니다. 프로덕션용 인증 훅은 서버 진입점에 TODO로 남겨두었습니다.
+
 <br>
 
 ## Features
 
-기본 모드에서 27개 도구, 고급 모드(`HWPX_MCP_ADVANCED=1`)에서 추가 도구가 활성화됩니다.
+기본 모드에서 30개 도구, 고급 모드(`HWPX_MCP_ADVANCED=1`)에서 추가 10개 도구가 활성화됩니다.
 
 ### 📖 읽기 & 탐색
 
@@ -154,6 +176,77 @@ hwpx-mcp-server
 | `get_paragraph_text` | 특정 문단 텍스트 조회 |
 | `get_paragraphs_text` | 문단 범위 조회 |
 | `list_available_documents` | 폴더 내 `.hwpx` 파일 목록 조회 |
+
+### 🧾 변환 & 추출 (입력 페이로드 기반)
+
+| 도구 | 설명 |
+|---|---|
+| `hwpx_to_markdown` | HWPX 입력을 Markdown으로 변환 |
+| `hwpx_to_html` | HWPX 입력을 HTML로 변환 |
+| `hwpx_extract_json` | HWPX 구조를 JSON으로 추출 |
+
+공통 입력 규칙:
+
+- 입력 소스는 `hwpx_base64` 또는 `url` 중 정확히 하나만 허용
+- `url`은 `https://...`만 허용
+
+공통 옵션:
+
+- `output`: `full` 또는 `chunks`
+- `chunk_strategy`: `section` 또는 `paragraph`
+- `max_chars_per_chunk`: 청크당 최대 문자 수(기본값: `HWPX_MCP_MAX_CHARS_PER_CHUNK` 또는 `8000`)
+
+<details>
+<summary><b>변환/추출 응답 예시</b></summary>
+
+#### `hwpx_to_markdown`
+
+```json
+{
+  "markdown": "# Title\n\nParagraph...",
+  "chunks": ["..."],
+  "meta": {
+    "source_type": "base64",
+    "section_count": 2,
+    "paragraph_count": 10,
+    "table_count": 1,
+    "figure_caption_count": 1
+  }
+}
+```
+
+#### `hwpx_to_html`
+
+```json
+{
+  "html": "<!doctype html><html>...</html>",
+  "chunks": ["<section>...</section>"],
+  "meta": {
+    "source_type": "url",
+    "image_policy": "omitted"
+  }
+}
+```
+
+#### `hwpx_extract_json`
+
+```json
+{
+  "doc": {
+    "title": "Title",
+    "toc": [{ "level": 1, "text": "Title", "paragraph_index": 0 }],
+    "sections": [{ "index": 0, "title": "Title", "paragraphs": [] }],
+    "tables": [],
+    "figures": []
+  },
+  "chunks": [{ "chunk_index": 0, "strategy": "section", "section": {} }],
+  "meta": {
+    "source_type": "base64"
+  }
+}
+```
+
+</details>
 
 ### 🔎 검색 & 치환
 
@@ -209,8 +302,12 @@ hwpx-mcp-server
 | 변수 | 설명 | 기본값 |
 |---|---|---|
 | `HWPX_MCP_MAX_CHARS` | 텍스트 반환 도구 기본 최대 길이 | `10000` |
+| `HWPX_MCP_MAX_CHARS_PER_CHUNK` | 변환/추출 도구의 청크 분할 기본 길이 | `8000` |
 | `HWPX_MCP_AUTOBACKUP` | `1`이면 저장 전 `.bak` 백업 생성 | `1` |
 | `HWPX_MCP_ADVANCED` | `1`이면 고급 도구 활성화 | `0` |
+| `HWPX_MCP_TRANSPORT` | 서버 전송 모드 (`stdio`, `streamable-http`) | `stdio` |
+| `HWPX_MCP_HOST` | HTTP 바인딩 호스트 | `127.0.0.1` |
+| `HWPX_MCP_PORT` | HTTP 바인딩 포트 | `8000` |
 | `LOG_LEVEL` | 로그 레벨 | `INFO` |
 
 환경 변수 포함 MCP 설정 예시:
@@ -223,8 +320,12 @@ hwpx-mcp-server
       "args": ["hwpx-mcp-server"],
       "env": {
         "HWPX_MCP_MAX_CHARS": "12000",
+        "HWPX_MCP_MAX_CHARS_PER_CHUNK": "8000",
         "HWPX_MCP_AUTOBACKUP": "1",
         "HWPX_MCP_ADVANCED": "0",
+        "HWPX_MCP_TRANSPORT": "stdio",
+        "HWPX_MCP_HOST": "127.0.0.1",
+        "HWPX_MCP_PORT": "8000",
         "LOG_LEVEL": "INFO"
       }
     }
@@ -333,93 +434,3 @@ hwpx-mcp-server
 
 - ✉️ [kokyuhyun@hotmail.com](mailto:kokyuhyun@hotmail.com)
 - 🐙 [@airmang](https://github.com/airmang)
-
-<br>
-
-## Transport Modes (Stdio + HTTP)
-
-Existing stdio usage is unchanged:
-
-```bash
-hwpx-mcp-server
-```
-
-Run the same MCP tool set over Streamable HTTP:
-
-```bash
-hwpx-mcp-server --transport streamable-http --host 127.0.0.1 --port 8000
-```
-
-Environment variables are also supported:
-
-- `HWPX_MCP_TRANSPORT` (`stdio` or `streamable-http`)
-- `HWPX_MCP_HOST` (default: `127.0.0.1`)
-- `HWPX_MCP_PORT` (default: `8000`)
-
-Note: HTTP auth is intentionally kept simple for now (dev mode). A production auth hook is left as a TODO in the server entrypoint.
-
-## New Read/Extract Tools
-
-All three tools accept exactly one input source:
-
-- `hwpx_base64`: base64 encoded `.hwpx` bytes
-- `url`: downloadable `https://...` URL
-
-Common options:
-
-- `output`: `full` or `chunks`
-- `chunk_strategy`: `section` or `paragraph`
-- `max_chars_per_chunk`: integer, default via server setting
-
-### 1) `hwpx_to_markdown`
-
-Response:
-
-```json
-{
-  "markdown": "# Title\n\nParagraph...",
-  "chunks": ["..."],
-  "meta": {
-    "source_type": "base64",
-    "section_count": 2,
-    "paragraph_count": 10,
-    "table_count": 1,
-    "figure_caption_count": 1
-  }
-}
-```
-
-### 2) `hwpx_to_html`
-
-Response:
-
-```json
-{
-  "html": "<!doctype html><html>...</html>",
-  "chunks": ["<section>...</section>"],
-  "meta": {
-    "source_type": "url",
-    "image_policy": "omitted"
-  }
-}
-```
-
-### 3) `hwpx_extract_json`
-
-Response:
-
-```json
-{
-  "doc": {
-    "title": "Title",
-    "toc": [{ "level": 1, "text": "Title", "paragraph_index": 0 }],
-    "sections": [{ "index": 0, "title": "Title", "paragraphs": [] }],
-    "tables": [],
-    "figures": []
-  },
-  "chunks": [{ "chunk_index": 0, "strategy": "section", "section": {} }],
-  "meta": {
-    "source_type": "base64"
-  }
-}
-```
